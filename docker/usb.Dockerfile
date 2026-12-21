@@ -10,7 +10,7 @@ WORKDIR /src
 COPY . .
 # The target cache is shared across trees whose mtimes come from git; fresh mtimes force workspace crates to rebuild.
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
-    find . -path ./target -prune -o -type f \( -name '*.rs' -o -name Cargo.toml -o -name '*.html' -o -name '*.png' -o -name '*.svg' -o -name '*.ico' \) -exec touch {} + \
+    find . -path ./target -prune -o -type f \( -name '*.rs' -o -name Cargo.toml -o -name VERSION -o -name '*.html' -o -name '*.png' -o -name '*.svg' -o -name '*.ico' \) -exec touch {} + \
  && cargo build --release --locked --target x86_64-unknown-linux-musl -p memburn -p memburn-init \
  && cargo build --release --locked --target x86_64-unknown-uefi -p memburn-uefi \
  && cargo build --release --locked --target x86_64-pc-windows-gnu -p memburn \

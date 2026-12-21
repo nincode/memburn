@@ -16,7 +16,7 @@ unsafe impl Sync for Region {}
 mod imp {
     use super::Region;
     use windows_sys::Win32::System::Memory::{
-        MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree, VirtualLock,
+        MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree, VirtualLock, VirtualUnlock,
     };
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
@@ -33,16 +33,29 @@ mod imp {
         if unsafe { GlobalMemoryStatusEx(&mut s) } == 0 { 0 } else { s.ullTotalPhys }
     }
 
-    pub fn alloc(len: usize) -> Result<Region, String> {
+    /// Bytes per VirtualLock call; the dashboard redraws between calls (locking many GiB takes seconds).
+    const LOCK_CHUNK: usize = 256 << 20;
+
+    /// Commits `len` bytes and locks them a chunk at a time, calling `progress` with the bytes locked so far.
+    pub fn alloc(len: usize, progress: &mut dyn FnMut(usize)) -> Result<Region, String> {
         let ptr = unsafe { VirtualAlloc(core::ptr::null(), len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
         if ptr.is_null() {
             return Err(format!("VirtualAlloc of {len} bytes failed"));
         }
         let slack = 256 << 20;
-        let locked = unsafe {
-            SetProcessWorkingSetSize(GetCurrentProcess(), len + slack, len + 2 * slack) != 0
-                && VirtualLock(ptr, len) != 0
-        };
+        let mut locked = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), len + slack, len + 2 * slack) } != 0;
+        let mut done = 0;
+        while locked && done < len {
+            let n = LOCK_CHUNK.min(len - done);
+            locked = unsafe { VirtualLock(ptr.byte_add(done), n) } != 0;
+            if locked {
+                done += n;
+                progress(done);
+            }
+        }
+        if !locked && done > 0 {
+            unsafe { VirtualUnlock(ptr, done) };
+        }
         Ok(Region { ptr: ptr as *mut u8, len, locked, huge: None })
     }
 
@@ -116,7 +129,7 @@ mod imp {
     const HUGE: usize = 2 << 20;
 
     /// Maps `len` bytes on a 2 MiB boundary, asks for huge pages, then locks or touches every page.
-    pub fn alloc(len: usize) -> Result<Region, String> {
+    pub fn alloc(len: usize, _progress: &mut dyn FnMut(usize)) -> Result<Region, String> {
         let raw = unsafe {
             libc::mmap(
                 core::ptr::null_mut(),

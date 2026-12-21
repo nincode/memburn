@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 cfg=${1:-}
 shift || true
 ovmf=/usr/share/OVMF
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+version=$(<VERSION)
 [[ ${KEEP:-0} == 1 ]] || cp "target/usb/memburn-$version-usb.img" target/usb/test.img
 [[ -n $cfg ]] && mcopy -o -i target/usb/test.img@@1M "$cfg" ::/memburn.cfg
 if [[ ${SECURE_BOOT:-1} == 1 ]]; then

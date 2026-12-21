@@ -305,7 +305,7 @@ fn main() -> Status {
     let mut brand = [0u8; 48];
     let brand = String::from(cpu::brand(&mut brand));
     let view = View {
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("MEMBURN_VERSION"),
         system: [brand.clone(), format!("{} CPUs", smp.cpus), isa.name().into(), gib(ram::usable_total())]
             .into_iter()
             .chain([String::from("UEFI, no network")])
@@ -339,12 +339,7 @@ fn main() -> Status {
         section: Section::default(),
         cores: smp.order(),
     };
-    ui.screen.log(format!(
-        "memburn {}  |  {brand}  |  {} CPUs  |  {}",
-        env!("CARGO_PKG_VERSION"),
-        smp.cpus,
-        isa.name()
-    ));
+    ui.screen.log(format!("memburn {}  |  {brand}  |  {} CPUs  |  {}", env!("MEMBURN_VERSION"), smp.cpus, isa.name()));
     for p in &cfg.problems {
         ui.screen.log(p.clone());
     }

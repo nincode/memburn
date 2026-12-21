@@ -25,7 +25,7 @@ mkdir -p "$out"
 out=$(realpath "$out")
 work=$(mktemp -d "${TMPDIR:-/tmp}/shots.XXXXXX")
 ovmf=/usr/share/OVMF
-version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+version=$(<VERSION)
 fwvars=(virt-fw-vars)
 command -v virt-fw-vars >/dev/null || fwvars=(uv tool run --from virt-firmware virt-fw-vars)
 

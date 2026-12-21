@@ -47,7 +47,7 @@ const EARLY_ROW: &str = "Kernel early test";
 const COVERAGE_RUNS: usize = 10;
 
 #[derive(Parser)]
-#[command(version, about = "Memory test and FFT burn-in")]
+#[command(version = env!("MEMBURN_VERSION"), about = "Memory test and FFT burn-in")]
 struct Args {
     /// What to run [default: a menu on a terminal, otherwise quick]
     #[arg(short, long, value_enum)]
@@ -408,7 +408,7 @@ fn run(args: &Args, gui: bool) -> Result<u8, String> {
     let mut brand = [0u8; 48];
     let brand = cpu::brand(&mut brand).to_string();
     let view = View {
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("MEMBURN_VERSION"),
         system: [brand.clone(), format!("{threads} threads"), isa.name().into(), fmt_bytes(os::total())]
             .into_iter()
             .chain(args.tag.iter().cloned())
@@ -426,7 +426,7 @@ fn run(args: &Args, gui: bool) -> Result<u8, String> {
     if gui || (args.boot && full_screen) {
         out.pixels();
     }
-    out.line(&format!("memburn {}  |  {brand}  |  {threads} threads  |  {}", env!("CARGO_PKG_VERSION"), isa.name()));
+    out.line(&format!("memburn {}  |  {brand}  |  {threads} threads  |  {}", env!("MEMBURN_VERSION"), isa.name()));
     for d in &out.view.dimms.clone() {
         out.line(&format!("Memory module: {}", d.line()));
     }
@@ -587,7 +587,7 @@ fn start_update(c: &mut Ctx, job: Option<&Job>, no_countdown: bool) -> Option<u8
     let u = c.update.clone().filter(|u| u.opted())?;
     install_update(c);
     let update::State::Installed { version, next } = u.state() else { return None };
-    let mut extra = vec!["--updated-from".to_string(), env!("CARGO_PKG_VERSION").to_string()];
+    let mut extra = vec!["--updated-from".to_string(), env!("MEMBURN_VERSION").to_string()];
     match job {
         Some(j) if !j.key.is_empty() => extra.extend(["--job".to_string(), j.key.to_string()]),
         None if no_countdown => extra.push("--menu".into()),
@@ -625,7 +625,7 @@ fn restart(c: &mut Ctx) -> u8 {
     if let Some(update::State::Installed { next: update::Next::Reexec { bin: new, sha256 }, .. }) =
         c.update.as_ref().map(|u| u.state())
     {
-        let with = [extra.clone(), vec!["--updated-from".into(), env!("CARGO_PKG_VERSION").into()]].concat();
+        let with = [extra.clone(), vec!["--updated-from".into(), env!("MEMBURN_VERSION").into()]].concat();
         if c.args.stick.as_ref().is_some_and(|s| update::hand_over(s, &new, &sha256, &with)) {
             (bin, extra) = (update::NEXT, with);
         }
@@ -996,7 +996,11 @@ fn run_mem(c: &mut Ctx, job: &Job, cycle: u64) -> Result<(), String> {
         let bytes = c.test_bytes(job);
         c.out.view.current = Current::Busy(format!("Allocating {}", fmt_bytes(bytes as u64)));
         c.out.redraw_now();
-        let region = os::alloc(bytes)?;
+        let region = os::alloc(bytes, &mut |done| {
+            let pct = done as u64 * 100 / bytes.max(1) as u64;
+            c.out.view.current = Current::Busy(format!("Allocating {}  {pct} %", fmt_bytes(bytes as u64)));
+            c.out.tick();
+        })?;
         if region.locked || c.mem_bytes < c.mem_floor + LOCK_STEP || !os::can_lock(bytes) {
             break region;
         }

@@ -10,8 +10,8 @@ use memburn_gfx::{Canvas, MIN_SIZE, Painter, damage, rects};
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, EndPaint,
-    FillRect, GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, PAINTSTRUCT,
-    SetDIBitsToDevice,
+    FillRect, GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
+    MonitorFromWindow, PAINTSTRUCT, SetDIBitsToDevice,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
@@ -120,7 +120,7 @@ unsafe fn run(visible: bool, tx: &mpsc::Sender<Option<isize>>) {
             ..std::mem::zeroed()
         };
         RegisterClassExW(&wc);
-        let title = wide(format!("memburn {}", env!("CARGO_PKG_VERSION")).as_ref());
+        let title = wide(format!("memburn {}", env!("MEMBURN_VERSION")).as_ref());
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
@@ -174,6 +174,20 @@ unsafe fn place(hwnd: HWND) {
     }
 }
 
+/// `r` shrunk and moved into the work area of the monitor it is mostly on.
+unsafe fn fit(r: &RECT) -> RECT {
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..unsafe { std::mem::zeroed() } };
+    if unsafe { GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut mi) } == 0 {
+        return *r;
+    }
+    let a = mi.rcWork;
+    let w = (r.right - r.left).min(a.right - a.left);
+    let h = (r.bottom - r.top).min(a.bottom - a.top);
+    let x = r.left.clamp(a.left, a.right - w);
+    let y = r.top.clamp(a.top, a.bottom - h);
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+
 /// The OS or the user is ending the process: the live view gets the stopped verdict with `why`.
 fn end(hwnd: HWND, why: &str) -> ! {
     unsafe { ShowWindow(hwnd, SW_HIDE) };
@@ -203,7 +217,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 0
             }
             WM_DPICHANGED => {
-                let r = &*(lp as *const RECT);
+                let r = fit(&*(lp as *const RECT));
                 let flags = SWP_NOZORDER | SWP_NOACTIVATE;
                 SetWindowPos(hwnd, std::ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, flags);
                 0
@@ -291,13 +305,13 @@ pub enum Start {
     Relaunched(u8),
 }
 
-/// Window when forced, or when started with no arguments and no console to share (a double-click); text from a
-/// terminal or when forced. The window asks for elevation once.
+/// Window with `--gui`, or with no arguments and no console to share (a double-click); any other arguments mean
+/// text, with a console of its own when started without one. The window asks for elevation once.
 pub fn start(gui: bool, no_gui: bool, no_args: bool, relaunched: bool) -> Start {
     use windows_sys::Win32::System::Console::{AllocConsole, FreeConsole, GetConsoleProcessList};
     let mut ids = [0u32; 4];
     let procs = unsafe { GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) };
-    let window = !no_gui && (gui || (procs <= 1 && (no_args || procs == 0)));
+    let window = !no_gui && (gui || (no_args && procs <= 1));
     if !window {
         if procs == 0 {
             unsafe { AllocConsole() };
@@ -352,7 +366,8 @@ fn relaunch() -> Option<u8> {
     };
     let exe = wide(std::env::current_exe().ok()?.as_os_str());
     let dir = wide(std::env::current_dir().ok()?.as_os_str());
-    let mut params: Vec<String> = std::env::args().skip(1).filter(|a| a != "--gui").map(|a| quote(&a)).collect();
+    let mut params: Vec<String> =
+        absolute_log(std::env::args().skip(1).filter(|a| a != "--gui")).map(|a| quote(&a)).collect();
     params.extend(["--gui".into(), "--relaunched".into()]);
     let params = wide(params.join(" ").as_ref());
     let verb = wide("runas".as_ref());
@@ -376,6 +391,23 @@ fn relaunch() -> Option<u8> {
         CloseHandle(info.hProcess);
         Some(code as u8)
     }
+}
+
+/// `args` with the `--log` path made absolute: an elevated copy may start in System32 whatever directory it is given.
+fn absolute_log(args: impl Iterator<Item = String>) -> impl Iterator<Item = String> {
+    let abs = |p: &str| std::path::absolute(p).map_or_else(|_| p.to_string(), |p| p.display().to_string());
+    let mut after_log = false;
+    args.map(move |a| {
+        let out = if after_log {
+            abs(&a)
+        } else if let Some(p) = a.strip_prefix("--log=") {
+            format!("--log={}", abs(p))
+        } else {
+            a.clone()
+        };
+        after_log = a == "--log";
+        out
+    })
 }
 
 /// One argument for a command line that CommandLineToArgvW splits back unchanged.

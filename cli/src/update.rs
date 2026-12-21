@@ -287,8 +287,8 @@ fn check(url: &str, stick: &Path, on: &dyn Fn(State)) -> Result<Manifest, State>
         Err(e) => return Err(State::Rejected(e)),
     };
     let Some(current) = installed(stick) else { return Err(State::Nothing) };
-    if !release::newer(&manifest.version, env!("CARGO_PKG_VERSION")) || !release::newer(&manifest.version, &current) {
-        return Err(State::UpToDate(env!("CARGO_PKG_VERSION").into()));
+    if !release::newer(&manifest.version, env!("MEMBURN_VERSION")) || !release::newer(&manifest.version, &current) {
+        return Err(State::UpToDate(env!("MEMBURN_VERSION").into()));
     }
     let fits = crate::os::free_bytes(stick).is_none_or(|free| {
         let need: u64 = manifest

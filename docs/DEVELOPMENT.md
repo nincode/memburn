@@ -51,6 +51,10 @@ About one OVMF boot in 20 (Ubuntu's `OVMF_CODE_4M.fd`, KVM) stalls after console
 FAT image instead of `fat:rw`. `run-qemu.sh` kills a run with no output after 30 s or still running
 after 300 s and retries it once, keeping the hung attempt's OVMF log in `target/ovmf-serial-hung-<n>.log`.
 
+The release number is the root `VERSION` file: a release edits only that file. The binary crates (`cli`,
+`server`, `uefi`) read it at build time as `MEMBURN_VERSION`; the workspace version in `Cargo.toml` stays
+0.9.7, since a change there rebuilds every crate.
+
 `memburn-uefi` builds only with `--target x86_64-unknown-uefi` (`scripts/build-efi.sh`).
 `inject=1` in a cfg (or `--inject` on the CLI) injects memory and CPU faults to check reporting.
 `crash_after=N` in a stick cfg panics the kernel N s into the first run, to check crash logs.
@@ -93,7 +97,7 @@ Stress runs only under Linux and Windows (the stick's default entry), not bare-m
 |---|---|
 | Boot | UEFI only; Secure Boot may stay on (Ubuntu's signed shim, GRUB and kernel) |
 | GRUB entries | `memburn <version>` (Linux, network, live view) and `memburn <version> bare-metal UEFI` (Secure Boot off, no network) |
-| Volume label | `MB 0-9-7` for 0.9.7 |
+| Volume label | `MB X-Y-Z` for version X.Y.Z, from `VERSION` |
 | Network | Wired Ethernet via DHCP: Intel, Realtek, Broadcom, Aquantia, Atheros and common USB adapters |
 | Config | `memburn.cfg` at the stick's root, keys as in `uefi/memburn.cfg.example`; `server=URL` picks another live-view server |
 | Temperatures | CPU (k10temp, coretemp; bare-metal UEFI reads the same registers directly) and memory modules with a DDR4 JC-42 or DDR5 SPD hub sensor on the chipset SMBus; RAM temp shows only when a sensor answers |

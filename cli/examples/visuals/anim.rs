@@ -54,7 +54,7 @@ fn encode(dir: &str, name: &str, frames: impl Iterator<Item = Canvas>) -> u64 {
 /// A failing Modulo 20 test `ms` into the clip: the sweep crosses the map and finds both failing ranges each pass.
 fn memtest(ms: u64) -> View {
     let mut v = fixtures::base(true);
-    v.version = env!("CARGO_PKG_VERSION");
+    v.version = env!("MEMBURN_VERSION");
     v.elapsed_ms = START_MS + ms;
     let mut m = v.map.take().unwrap();
     let total = m.total;
@@ -98,7 +98,7 @@ fn burn(sim: &mut FftSim, ms: u64, fault_n: &mut Option<u32>) -> View {
         }
     }
     let mut v = fixtures::burn(false);
-    v.version = env!("CARGO_PKG_VERSION");
+    v.version = env!("MEMBURN_VERSION");
     v.elapsed_ms += ms;
     let ffts: u64 = sim.stats.lanes.iter().map(|l| l.ffts.load(Relaxed)).sum();
     if let Current::Burn { elapsed_ms, ffts: f, .. } = &mut v.current {

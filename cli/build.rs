@@ -21,6 +21,10 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 "#;
 
 fn main() {
+    // The release number comes from the root VERSION file; the Cargo version stays fixed.
+    println!("cargo::rerun-if-changed=../VERSION");
+    let version = std::fs::read_to_string("../VERSION").expect("../VERSION");
+    println!("cargo::rustc-env=MEMBURN_VERSION={}", version.trim());
     println!("cargo::rerun-if-changed=memburn.ico");
     println!("cargo::rerun-if-env-changed=WINDRES");
     let target = |key| env::var(key).unwrap_or_default();

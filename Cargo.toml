@@ -4,6 +4,7 @@ members = ["core", "gfx", "cli", "uefi", "linux-init", "proto"]
 default-members = ["core", "cli"]
 
 [workspace.package]
+# Fixed: the release number is in VERSION; a change here rebuilds every crate.
 version = "0.9.7"
 edition = "2024"
 license = "MIT"
